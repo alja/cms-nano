@@ -37,13 +37,18 @@
         "filter": "i.pt() > 0.5"
       },
       {
-        "name": "Photom",
+        "name": "Photon",
         "proxyBuilder": "nanoaod::CandidateProxyBuilder<nanoaod::Photon>",
-        "color": 617,
+        "color": 416,
         "filter": "i.pt() > 0.5"
       },
       {
-        "name": "HLT"
+        "name": "HLT",
+        "trigger": true
+      },
+      {
+        "name": "L1",
+        "trigger": true
       }
     ]
 }
