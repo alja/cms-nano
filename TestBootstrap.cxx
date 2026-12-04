@@ -55,8 +55,11 @@ int main(int argc, char **argv)
 
    g_event = new nanoaod::Event();
 
+   // Trigger entries, such as HLT, are read as bits by NanoProvider, so no
+   // class is generated for them.
    for (const auto &c : j["collections"])
-      g_event->RegisterMamaCollection(c["name"]);
+      if (!c.value("trigger", false))
+         g_event->RegisterMamaCollection(c["name"]);
 
    g_event->OpenFileAndUseTree(filename);
 

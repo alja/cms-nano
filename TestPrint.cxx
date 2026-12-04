@@ -59,7 +59,8 @@ int main(int argc, char **argv)
    auto event = new nanoaod::Event();
 
    for (const auto &c : j["collections"])
-      event->RegisterMamaCollection(c["name"]);
+      if (!c.value("trigger", false))
+         event->RegisterMamaCollection(c["name"]);
 
    event->LoadFile(rootFile);
 
@@ -70,6 +71,8 @@ for (int ev = 0; ev < 10; ++ev)
 
       for (const auto &c : j["collections"])
       {
+         if (c.value("trigger", false))
+            continue;
          std::string cname = c["name"];
 
          MamaCollection &els = event->RefColl(cname.c_str());

@@ -12,14 +12,17 @@
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
+#include <memory>
+
 // FWProvider for NanoAOD files read through the generated classes.
 // The collections come from the config (cmap.json):
 //   { "name": "Jet", "proxyBuilder": "nanoaod::JetProxyBuilder<nanoaod::Jet>",
 //     "color": 632, "filter": "i.pt() > 20", "var": [ ... ] }
 // "proxyBuilder", "color", "filter" and "var" are optional. Collections that
 // are not in the data file, or have no compiled-in class, are left out.
-#include <chrono>
-#include <memory>
+// An entry with "trigger": true, e.g. { "name": "HLT", "trigger": true }, is
+// not a collection: its <name>_* branches are read as trigger bits.
 
 class NanoProvider : public FWProvider
 {
@@ -53,7 +56,7 @@ class NanoProvider : public FWProvider
       if (prefixes.empty())
          return;
 
-      std::unique_ptr<TFile> f(TFile::Open(m_title.c_str()));
+      std::unique_ptr<TFile> f(TFile::Open(file.c_str()));
       TTree *tree = f ? f->Get<TTree>("Events") : nullptr;
       if (!tree)
          return;
@@ -93,8 +96,10 @@ class NanoProvider : public FWProvider
 public:
    NanoProvider(const std::string &file, const nlohmann::json &config) : m_config(config), m_title(file)
    {
+      // trigger entries are not collections; LoadTriggers() reads them
       for (const auto &c : m_config["collections"])
-         m_event.RegisterMamaCollection(c["name"]);
+         if (!c.value("trigger", false))
+            m_event.RegisterMamaCollection(c["name"]);
 
       m_event.LoadFile(file);
       m_event.GotoEvent(0);
@@ -129,7 +134,7 @@ public:
       for (const auto &c : m_config["collections"])
       {
          std::string name = c["name"];
-         if (name == "EventInfo")
+         if (name == "EventInfo" || c.value("trigger", false))
             continue;
          if ( ! m_event.RefColl(name).is_usable())
             continue; // LoadFile() printed why
