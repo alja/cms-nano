@@ -155,7 +155,7 @@ evd: evd.cxx NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDN
 		$(shell root-config --libs)
 
 serviceVSDMama: serviceVSDMama.cc NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
-	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -o $@ \
+	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -DCMSNANO_DIR='"$(CURDIR)"' -o $@ \
 		serviceVSDMama.cc \
 		-L. $(EXE_RPATH) \
 		-L$(VSDNANO) -Wl,-rpath,$(VSDNANO) \

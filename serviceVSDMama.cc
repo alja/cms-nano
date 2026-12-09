@@ -5,8 +5,10 @@
 //   { "action": "load", "file": "<NanoAOD file>", "config": "<config.json>",
 //     "user": "...", "logdir": "...", "logdirurl": "..." }
 // "config" is the path of a collection config like cmap.json, or the config
-// itself as a JSON object. Collections that are not in the file, or have no
-// class in libNanoClassesEvd.so, are left out (see the session log).
+// itself as a JSON object. It is optional: when missing or empty, cmap.json is
+// used. A relative path is taken from the cms-nano directory (CMSNANO_DIR).
+// Collections that are not in the file, or have no class in
+// libNanoClassesEvd.so, are left out (see the session log).
 
 #include "NanoProvider.h"
 #include "FWService.h"
@@ -14,6 +16,12 @@
 #ifndef VSDNANO_DIR
 #define VSDNANO_DIR "."
 #endif
+
+#ifndef CMSNANO_DIR
+#define CMSNANO_DIR "."
+#endif
+
+static const char *kDefaultConfig = "cmap.json";
 
 class MamaService : public FWService
 {
@@ -30,17 +38,24 @@ protected:
 
    FWProvider *CreateProvider(const nlohmann::json &req, std::string &error) override
    {
-      std::string dataPath = req["file"].get<std::string>();
+      // at() throws for a missing key, operator[] on a const json aborts
+      std::string dataPath = req.at("file").get<std::string>();
       printf("dataPath = %s \n", dataPath.c_str());
 
       nlohmann::json config;
-      if (req["config"].is_object())
+      if (req.contains("config") && req["config"].is_object())
       {
          config = req["config"];
       }
       else
       {
-         std::string configPath = req["config"].get<std::string>();
+         std::string configPath;
+         if (req.contains("config") && !req["config"].is_null())
+            configPath = req["config"].get<std::string>();
+         if (configPath.empty())
+            configPath = kDefaultConfig;
+         if (configPath[0] != '/')
+            configPath = std::string(CMSNANO_DIR) + "/" + configPath;
          printf("configPath = %s \n", configPath.c_str());
          std::ifstream in(configPath);
          if (!in)
