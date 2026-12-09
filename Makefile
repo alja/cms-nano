@@ -136,7 +136,12 @@ libNanoClassesEvd.so: CmsNanoClasses.o CmsNanoClasses_dict.o EvdGui_dict.o libCm
 $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so:
 	$(MAKE) -C $(VSDNANO) libVsdDict.so libFWDict.so
 
-evd: evd.cxx NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so
+# evd.cxx and serviceVSDMama.cc (through FWService.h) compile VSDNano's
+# evd_main.cc, which includes FWInvMassDialog.cc, and VSDNano headers, e.g.
+# FWEventManager.h: rebuild evd and serviceVSDMama when they change
+EVD_VSDNANO_SRC = $(VSDNANO)/evd_main.cc $(VSDNANO)/FWInvMassDialog.cc $(wildcard $(VSDNANO)/*.h)
+
+evd: evd.cxx NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
 	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -o $@ \
 		evd.cxx \
 		-L. $(EXE_RPATH) \
@@ -149,7 +154,7 @@ evd: evd.cxx NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDN
 		-lEG -lGeom -lROOTWebDisplay -lROOTEve \
 		$(shell root-config --libs)
 
-serviceVSDMama: serviceVSDMama.cc NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(VSDNANO)/FWService.h
+serviceVSDMama: serviceVSDMama.cc NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
 	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -o $@ \
 		serviceVSDMama.cc \
 		-L. $(EXE_RPATH) \
