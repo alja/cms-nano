@@ -405,7 +405,9 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
       float r_ecal = context->GetMaxR() + offr;
       float z_ecal = context->GetMaxZ() + offr;
       float energyScale =  5.f;
-      float  transAngle = abs(atan(r_ecal/z_ecal));
+      // barrel/endcap transition; not abs(): that was the int abs(), which made
+      // it 0 and put every jet's box on the barrel, e.g. at z = -77 m for eta -4.6
+      float  transAngle = std::atan(r_ecal/z_ecal);
       double theta = EtaToTheta(dj.eta());
       double phi = dj.phi();
 
