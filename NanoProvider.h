@@ -35,9 +35,14 @@ class NanoProvider : public FWProvider
    TLeaf *m_lumiLeaf{nullptr};
    TLeaf *m_eventLeaf{nullptr};
 
-   // trigger bits of the "trigger" collections, read for all events up front
-   std::vector<std::string>      m_triggerNames;  // branch names, e.g. HLT_IsoMu24
-   std::vector<std::vector<int>> m_firedTriggers; // per event, indices in m_triggerNames
+   // Trigger bits of the "trigger" collections: their scalar <name>_* branches.
+   // The trigger view needs only the current event's, GetFiredTriggers() reads
+   // them; the trigger filter asks for all events, LoadAllTriggers() reads
+   // them at once.
+   std::vector<std::string>      m_triggerNames;    // branch names, e.g. HLT_IsoMu24
+   std::vector<TBranch *>        m_triggerBranches; // same order
+   std::vector<TLeaf *>          m_triggerLeaves;   // same order
+   std::vector<std::vector<int>> m_firedTriggers;   // per event, indices in m_triggerNames, once LoadAllTriggers() ran
 
    static double leafValue(TLeaf *l, Long64_t entry)
    {
@@ -47,7 +52,8 @@ class NanoProvider : public FWProvider
       return l->GetValue();
    }
 
-   void LoadTriggers(const std::string &file)
+   // Finds the trigger branches of the events tree; reads no event.
+   void FindTriggers(TTree *tree)
    {
       std::vector<std::string> prefixes;
       for (const auto &c : m_config["collections"])
@@ -56,15 +62,6 @@ class NanoProvider : public FWProvider
       if (prefixes.empty())
          return;
 
-      std::unique_ptr<TFile> f(TFile::Open(file.c_str()));
-      TTree *tree = f ? f->Get<TTree>("Events") : nullptr;
-      if (!tree)
-         return;
-
-      auto t0 = std::chrono::steady_clock::now();
-      Long64_t n = tree->GetEntries();
-      m_firedTriggers.assign(n, {});
-      // branch by branch, so that each basket is read and unzipped once
       for (auto *obj : *tree->GetListOfBranches())
       {
          auto *br = static_cast<TBranch *>(obj);
@@ -76,27 +73,27 @@ class NanoProvider : public FWProvider
          if (!leaf || br->GetListOfLeaves()->GetEntries() != 1 || leaf->GetLenStatic() != 1 || leaf->GetLeafCount())
             continue; // not a scalar trigger bit
 
-         int id = m_triggerNames.size();
          m_triggerNames.push_back(name);
-         for (Long64_t e = 0; e < n; ++e)
-         {
-            br->GetEntry(e);
-            if (leaf->GetValue() != 0)
-               m_firedTriggers[e].push_back(id);
-         }
-         br->DropBaskets("all");
+         m_triggerBranches.push_back(br);
+         m_triggerLeaves.push_back(leaf);
       }
+      if (m_triggerBranches.empty())
+         return;
+
+      // No TTreeCache for them: with the collections read first, a cache of the
+      // trigger baskets made going to another part of an EOS file slower
+      // (3.6 s for 2568 bits) than reading the baskets one by one (0.7 s).
       std::string patterns;
       for (auto &p : prefixes)
          patterns += (patterns.empty() ? "" : " ") + p + "*";
-      printf("NanoProvider: %zu trigger bits (%s) read for %lld events in %.1f s\n", m_triggerNames.size(),
-             patterns.c_str(), n, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+      printf("NanoProvider: %zu trigger bits (%s), read for the current event\n", m_triggerNames.size(),
+             patterns.c_str());
    }
 
 public:
    NanoProvider(const std::string &file, const nlohmann::json &config) : m_config(config), m_title(file)
    {
-      // trigger entries are not collections; LoadTriggers() reads them
+      // trigger entries are not collections; FindTriggers() finds their branches
       for (const auto &c : m_config["collections"])
          if (!c.value("trigger", false))
             m_event.RegisterMamaCollection(c["name"]);
@@ -109,9 +106,8 @@ public:
          m_runLeaf = tree->GetLeaf("run");
          m_lumiLeaf = tree->GetLeaf("luminosityBlock");
          m_eventLeaf = tree->GetLeaf("event");
+         FindTriggers(tree);
       }
-
-      LoadTriggers(file);
    }
 
    const std::string &GetTitle() const override { return m_title; }
@@ -183,13 +179,55 @@ public:
 
    bool HasTriggers() override { return !m_triggerNames.empty(); }
 
+   void GetTriggerNames(std::vector<std::string> &names) override { names = m_triggerNames; }
+
    void GetFiredTriggers(Long64_t eventIdx, std::vector<std::string> &names) override
    {
       names.clear();
-      if (eventIdx < 0 || eventIdx >= (Long64_t)m_firedTriggers.size())
+      if (eventIdx < 0 || eventIdx >= GetNumEvents())
          return;
-      for (int id : m_firedTriggers[eventIdx])
-         names.push_back(m_triggerNames[id]);
+      if (!m_firedTriggers.empty())
+      {
+         for (int id : m_firedTriggers[eventIdx])
+            names.push_back(m_triggerNames[id]);
+         return;
+      }
+
+      auto t0 = std::chrono::steady_clock::now();
+      for (size_t i = 0; i < m_triggerBranches.size(); ++i)
+      {
+         m_triggerBranches[i]->GetEntry(eventIdx);
+         if (m_triggerLeaves[i]->GetValue() != 0)
+            names.push_back(m_triggerNames[i]);
+      }
+      double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      if (dt > 0.5)
+         printf("NanoProvider: trigger bits of event %lld read in %.1f s\n", eventIdx, dt);
+   }
+
+   // The fired triggers of all events, for the trigger filter. Branch by
+   // branch, so that each basket is read and unzipped once.
+   void LoadAllTriggers() override
+   {
+      if (!m_firedTriggers.empty() || m_triggerBranches.empty())
+         return;
+
+      auto t0 = std::chrono::steady_clock::now();
+      Long64_t n = GetNumEvents();
+      std::vector<std::vector<int>> fired(n);
+      for (size_t i = 0; i < m_triggerBranches.size(); ++i)
+      {
+         for (Long64_t e = 0; e < n; ++e)
+         {
+            m_triggerBranches[i]->GetEntry(e);
+            if (m_triggerLeaves[i]->GetValue() != 0)
+               fired[e].push_back(i);
+         }
+         m_triggerBranches[i]->DropBaskets("all");
+      }
+      m_firedTriggers = std::move(fired);
+      printf("NanoProvider: %zu trigger bits read for %lld events in %.1f s\n", m_triggerNames.size(), n,
+             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
    }
 
    void SetupTables(ROOT::Experimental::REveTableViewInfo *tableInfo) override
