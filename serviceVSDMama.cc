@@ -13,6 +13,10 @@
 #include "NanoProvider.h"
 #include "FWService.h"
 
+#include "TClass.h"
+#include "TInterpreter.h"
+#include "TStopwatch.h"
+
 #ifndef VSDNANO_DIR
 #define VSDNANO_DIR "."
 #endif
@@ -79,8 +83,58 @@ protected:
    std::string EvdBaseDir() override { return VSDNANO_DIR; }
 };
 
+// A session's first expression for cling (REve's tooltip, filter and table
+// expressions, see REveDataColumn::GetFunctionExpressionString) makes cling
+// parse the headers of the NanoAOD classes, about 9 s. Do it once here, before
+// the service forks its sessions: each session inherits the parsed headers.
+// The classes are the same for every file (generated at build time), so this
+// helps every sample.
+static void WarmUpInterpreter()
+{
+   std::string configPath = std::string(CMSNANO_DIR) + "/" + kDefaultConfig;
+   nlohmann::json config;
+   try
+   {
+      std::ifstream in(configPath);
+      in >> config;
+   }
+   catch (std::exception &exc)
+   {
+      printf("WarmUpInterpreter: can not read %s: %s\n", configPath.c_str(), exc.what());
+      return;
+   }
+   if (!config.contains("collections"))
+      return;
+
+   TStopwatch sw;
+   int n = 0;
+   for (auto &c : config["collections"])
+   {
+      std::string pb = c.value("proxyBuilder", "");
+      auto lt = pb.find('<'), gt = pb.rfind('>');
+      if (lt == std::string::npos || gt == std::string::npos || gt < lt)
+         continue;
+      std::string cls = pb.substr(lt + 1, gt - lt - 1);
+      if (!TClass::GetClass(cls.c_str()) || !TClass::GetClass(pb.c_str()))
+         continue;
+      for (const char *rtyp : {"double", "bool"})
+      {
+         std::string line = "{ std::function<" + std::string(rtyp) + "(" + cls + "*)> f = [](" + cls +
+                            "* p){const " + cls + " &i=*p; return (" + rtyp + ") sizeof(i); }; }";
+         TInterpreter::EErrorCode err = TInterpreter::kNoError;
+         gInterpreter->ProcessLine(line.c_str(), &err);
+         if (err != TInterpreter::kNoError)
+            printf("WarmUpInterpreter: error %d for %s\n", (int)err, line.c_str());
+      }
+      ++n;
+   }
+   printf("WarmUpInterpreter: %d collection classes in %.1f s\n", n, sw.RealTime());
+   fflush(stdout); // else each forked session writes it to the service log again
+}
+
 int main(int argc, char *argv[])
 {
    MamaService service;
+   WarmUpInterpreter();
    return service.Main(argc, argv);
 }
