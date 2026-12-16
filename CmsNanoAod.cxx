@@ -96,6 +96,8 @@ void MamaCollection::set_schema(std::vector<SchemaEntry> schema)
       }
    }
 
+   m_exact = n_missing == 0 && n_converted == 0 && m_schema.size() == m_members.size();
+
    if (n_missing || n_converted)
       printf("Collection %s: %d of %d members not in this file (read as 0), %d with a different type (converted).\n",
              m_class_name.c_str(), n_missing, (int) m_schema.size(), n_converted);
@@ -206,10 +208,10 @@ bool Event::consider_leaf(TLeaf *l)
    return false;
 }
 
-void Event::autogen_linkdef()
+void Event::autogen_linkdef(const std::string& dir)
 {
 
-   FILE *fp = fopen("EvdNanoClassesLinkDef.h", "w");
+   FILE *fp = fopen((dir + "EvdNanoClassesLinkDef.h").c_str(), "w");
    for (auto& mc : m_mama_colls)
    {
       if ( ! mc.is_present()) continue;
@@ -220,9 +222,9 @@ void Event::autogen_linkdef()
    fclose(fp);
 }
 
-void Event::autogen_nano_classes()
+void Event::autogen_nano_classes(const std::string& dir)
 {
-   FILE *fp = fopen("CmsNanoClasses.hxx", "w");
+   FILE *fp = fopen((dir + "CmsNanoClasses.hxx").c_str(), "w");
    fprintf(fp, "#ifndef CLASSES_BOOTSTRAP_H\n");
    fprintf(fp, "#define CLASSES_BOOTSTRAP_H\n");
 
@@ -246,7 +248,7 @@ void Event::autogen_nano_classes()
    //========================================================================
 
 
-   fp = fopen("CmsNanoClasses.cxx", "w");
+   fp = fopen((dir + "CmsNanoClasses.cxx").c_str(), "w");
 
    fprintf(fp, "#include \"CmsNanoClasses.hxx\"\n");
    fprintf(fp, "#include <iostream>\n");
@@ -332,10 +334,17 @@ void Event::UseTree(TTree *tree)
    // so always regenerate. The checksum of the leaf layout is kept for reference.
    printf("Generating nano classes ...\n");
 
-   autogen_linkdef();
-   autogen_nano_classes();
+   autogen_linkdef("");
+   autogen_nano_classes("");
    TMD5::WriteChecksum("CmsNanoClasses.md5", &md5);
 
+}
+
+void Event::WriteClassSources(const std::string& dir)
+{
+   std::string d = dir.empty() ? dir : dir + "/";
+   autogen_linkdef(d);
+   autogen_nano_classes(d);
 }
 
 void Event::CloseFile()
@@ -354,11 +363,19 @@ void Event::CloseFile()
 
 void Event::LoadFile(const std::string& file_name,  const std::string& tree_name)
 {
+   OpenFile(file_name, tree_name);
+   SetupCollections();
+}
+
+void Event::OpenFile(const std::string& file_name,  const std::string& tree_name)
+{
    m_file = TFile::Open(file_name.c_str());
 
    if (m_file == nullptr || m_file->IsZombie()) throw std::runtime_error("file opening root file");
 
    m_tree = (TTree*) m_file->Get("Events");
+
+   if (m_tree == nullptr) throw std::runtime_error("fail getting Events tree");
 
    TObjArray *leaves   = m_tree->GetListOfLeaves();
    Int_t      n_leaves = leaves ? leaves->GetEntriesFast() : 0;
@@ -367,7 +384,10 @@ void Event::LoadFile(const std::string& file_name,  const std::string& tree_name
       TLeaf *leaf = (TLeaf*) leaves->UncheckedAt(l);
       consider_leaf(leaf);
    }
+}
 
+void Event::SetupCollections()
+{
    for (auto& mc : m_mama_colls)
    {
       if ( ! mc.is_present())

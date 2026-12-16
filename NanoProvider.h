@@ -5,6 +5,7 @@
 #include "CmsNanoAod.hxx"
 
 #include "TClass.h"
+#include "TClassTable.h"
 #include "TFile.h"
 #include "TLeaf.h"
 #include "TTree.h"
@@ -13,14 +14,17 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <functional>
 #include <memory>
+#include <stdexcept>
 
 // FWProvider for NanoAOD files read through the generated classes.
 // The collections come from the config (cmap.json):
 //   { "name": "Jet", "proxyBuilder": "nanoaod::JetProxyBuilder<nanoaod::Jet>",
 //     "color": 632, "filter": "i.pt() > 20", "var": [ ... ] }
 // "proxyBuilder", "color", "filter" and "var" are optional. Collections that
-// are not in the data file, or have no compiled-in class, are left out.
+// are not in the data file are left out. The classes come from the class cache
+// (NanoClassCache.h), generated for the file's layout.
 // An entry with "trigger": true, e.g. { "name": "HLT", "trigger": true }, is
 // not a collection: its <name>_* branches are read as trigger bits.
 
@@ -91,14 +95,40 @@ class NanoProvider : public FWProvider
    }
 
 public:
-   NanoProvider(const std::string &file, const nlohmann::json &config) : m_config(config), m_title(file)
+   // Makes the classes for the file's layout available, called once the file's
+   // leaves are known (nanoaod::Event::OpenFile), see NanoClassCache::Prepare.
+   // Returns false with a message in error if the file can not be shown.
+   using PrepareClasses = std::function<bool(nanoaod::Event &, std::string &error)>;
+
+   // With prepare, the collections must match the file exactly, else this
+   // throws. Without it, the classes linked in are used (members matched by
+   // name, missing ones read as 0).
+   NanoProvider(const std::string &file, const nlohmann::json &config, PrepareClasses prepare = nullptr)
+      : m_config(config), m_title(file)
    {
       // trigger entries are not collections; FindTriggers() finds their branches
       for (const auto &c : m_config["collections"])
          if (!c.value("trigger", false))
             m_event.RegisterMamaCollection(c["name"]);
 
-      m_event.LoadFile(file);
+      m_event.OpenFile(file);
+      if (prepare)
+      {
+         std::string error;
+         if (!prepare(m_event, error))
+            throw std::runtime_error(error);
+      }
+      m_event.SetupCollections();
+      if (prepare)
+      {
+         for (int i = 0; i < m_event.GetNumColls(); ++i)
+         {
+            nanoaod::MamaCollection &mc = m_event.RefColl(i);
+            if (mc.is_present() && !mc.is_exact())
+               throw std::runtime_error("Collection " + mc.get_class_name() +
+                                        ": the loaded class does not have exactly the members of this file.");
+         }
+      }
       m_event.GotoEvent(0);
 
       if (auto tree = dynamic_cast<TTree *>(m_event.GetFile()->Get("Events")))
@@ -157,6 +187,12 @@ public:
                       s.m_proxyBuilder.substr(0, lt).c_str(), s.m_itemClass.c_str());
                s.m_proxyBuilder.clear();
             }
+         }
+         if (!s.m_proxyBuilder.empty() && !TClassTable::GetDict(s.m_proxyBuilder.c_str()))
+         {
+            printf("Collection %s: proxy builder %s is not compiled; showing it in the table only.\n", name.c_str(),
+                   s.m_proxyBuilder.c_str());
+            s.m_proxyBuilder.clear();
          }
          s.m_color = c.value("color", int(kBlue));
          s.m_filter = c.value("filter", "");

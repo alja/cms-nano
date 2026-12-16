@@ -73,6 +73,7 @@ class MamaCollection
    std::vector<SchemaEntry> m_schema;
    std::vector<int>         m_slot_member;  // index in m_members, -1 if not in the file
    std::vector<bool>        m_slot_convert; // leaf type differs, read through TLeaf::GetValue
+   bool                     m_exact = false; // the class has exactly the file's members, see is_exact()
 
    // current status
    Long64_t    m_event   = -1;
@@ -119,6 +120,12 @@ public:
 
    // the file has this collection
    bool    is_present()     const { return m_present; }
+   // the class set up for it has the same members, with the same types, as the file
+   bool    is_exact()       const { return m_exact; }
+
+   // the leaves of this collection in the file, in file order, and its count leaf (null if it has none)
+   const std::vector<DataMember>& get_members() const { return m_members; }
+   TLeaf*  get_count_leaf() const { return m_num_ents_leaf; }
    // present in the file and compiled in, so it can be shown
    bool    is_usable()      const { return m_present && m_item_class; }
 
@@ -147,8 +154,8 @@ class Event
 
    bool consider_leaf(TLeaf *l);
 
-   void autogen_nano_classes();
-   void autogen_linkdef();
+   void autogen_nano_classes(const std::string& dir);
+   void autogen_linkdef(const std::string& dir);
 
 public:
    Event();
@@ -158,11 +165,22 @@ public:
 
    void OpenFileAndUseTree(const std::string& file_name, const std::string& tree_name="Events");
 
+   // OpenFile() and SetupCollections()
    void LoadFile(const std::string& file_name, const std::string& tree_name="Events");
+   // Opens the file and finds the leaves of the registered collections.
+   void OpenFile(const std::string& file_name, const std::string& tree_name="Events");
+   // Sets up the collections the file has with the generated classes that are
+   // loaded (s_setup_mama_for_type); one without a class is left out.
+   void SetupCollections();
+   // Writes the classes of the collections the file has, CmsNanoClasses.hxx/.cxx,
+   // and EvdNanoClassesLinkDef.h into dir.
+   void WriteClassSources(const std::string& dir);
    void UseTree(TTree *tree);
    void CloseFile();
 
    void GotoEvent(Long64_t ev);
+
+   int GetNumColls() const { return (int) m_mama_colls.size(); }
 
    MamaCollection& RefColl(int i) { return m_mama_colls[i]; }
 

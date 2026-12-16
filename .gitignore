@@ -7,3 +7,6 @@ external/
 # written by gen-classes
 EvdGuiLinkDef.h
 EvdNanoClassesLinkDef.h
+# per-layout class cache, see NanoClassCache.h
+nano-classes/
+nano-cache

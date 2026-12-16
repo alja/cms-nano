@@ -1,4 +1,5 @@
 #include "NanoProvider.h"
+#include "NanoClassCache.h"
 
 // event display from VSDNano: scenes, views, managers and GUI
 #include "evd_main.cc"
@@ -12,6 +13,16 @@
 
 #ifndef VSDNANO_DIR
 #define VSDNANO_DIR "."
+#endif
+
+#ifndef CMSNANO_DIR
+#define CMSNANO_DIR "."
+#endif
+
+#ifdef CMSNANO_SYNTH
+static const bool kSynth = true;
+#else
+static const bool kSynth = false;
 #endif
 
 int main(int argc, char **argv)
@@ -76,7 +87,20 @@ int main(int argc, char **argv)
    gEnv->SetValue("WebGui.HttpMaxAge", 0);
    gEnv->SetValue("WebGui.HttpPort", 9092);
 
-   auto prov = new NanoProvider(rootFile, j);
+   // the classes generated for the file's layout, built the first time
+   NanoClassCache cache(CMSNANO_DIR, VSDNANO_DIR, kSynth);
+   NanoProvider *prov = nullptr;
+   try
+   {
+      prov = new NanoProvider(rootFile, j, [&j, &cache](nanoaod::Event &ev, std::string &err) {
+         return cache.Prepare(ev, j, true, false, err);
+      });
+   }
+   catch (std::exception &exc)
+   {
+      std::cerr << exc.what() << "\n";
+      return 1;
+   }
 
    // ui5/ and data/ come from VSDNano
    evd_run(prov, VSDNANO_DIR);

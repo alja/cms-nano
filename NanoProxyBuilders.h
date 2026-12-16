@@ -52,6 +52,48 @@ inline float EtaToTheta(float eta)
       return 2*ATan(Exp(- Abs(eta)));
 }
 
+/////////////////////////////////////////////////////////////////////////////////////
+// Accessors that only some generated classes have: the classes are generated
+// for each file's layout (NanoClassCache.h), and a NanoAOD file, e.g. a skim,
+// can lack members of a collection. A builder draws an item only if its class
+// has the members the drawing needs; the collection is still in the tables.
+namespace cand_detail
+{
+#define CAND_HAS(NAME)                                                                   \
+   template <class T, class = void>                                                      \
+   struct has_##NAME : std::false_type {};                                               \
+   template <class T>                                                                    \
+   struct has_##NAME<T, std::void_t<decltype(std::declval<T &>().NAME())>> : std::true_type {};
+
+CAND_HAS(charge)
+CAND_HAS(pdgId)
+CAND_HAS(vx)
+CAND_HAS(x)
+CAND_HAS(y)
+CAND_HAS(z)
+CAND_HAS(pt)
+CAND_HAS(eta)
+CAND_HAS(phi)
+CAND_HAS(chHEF)
+CAND_HAS(mass)
+#undef CAND_HAS
+
+// what the track, jet and candidate builders draw with
+template <class T>
+constexpr bool has_kinematics = has_pt<T>::value && has_eta<T>::value && has_phi<T>::value;
+
+// Said once per class, when a builder can not draw its items.
+template <class T>
+void NotDrawn(const char *builder, const char *needs)
+{
+   static bool said = false;
+   if (!said)
+      printf("%s: class %s has no %s in this file, its items are not drawn.\n", builder,
+             TClass::GetClass<T>()->GetName(), needs);
+   said = true;
+}
+} // namespace cand_detail
+
 ///////////////////////////////////////////////////////////////////////////////////////
 template<typename T>
 class ElectronProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
@@ -59,8 +101,16 @@ class ElectronProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
    using REveDataSimpleProxyBuilderTemplate<T>::BuildItem;
    void BuildItem(const T& c_electron, int /*idx*/, REveElement* iItemHolder, const REveViewContext* context) override
    {
+      if constexpr (!cand_detail::has_kinematics<T>)
+      {
+         cand_detail::NotDrawn<T>("ElectronProxyBuilder", "pt(), eta() or phi()");
+      }
+      else
+      {
       T& electron = (T&)(c_electron);
-      int pdg = 11 * electron.charge();
+      int pdg = 0;
+      if constexpr (cand_detail::has_charge<T>::value)
+         pdg = 11 * electron.charge();
 
       float theta = EtaToTheta(electron.eta());
       float phi = electron.phi();
@@ -79,30 +129,12 @@ class ElectronProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
       this->SetupAddElement(track, iItemHolder, true);
       // iItemHolder->AddElement(track);
       // track->SetName(Form("element %s id=%d", iItemHolder->GetCName(), track->GetElementId()));
+      }
    }
 };
 
-/////////////////////////////////////////////////////////////////////////////////////
-// Accessors that only some generated classes have, depending on the collection
-// and on the NanoAOD version the classes were generated from.
-namespace cand_detail
-{
-#define CAND_HAS(NAME)                                                                   \
-   template <class T, class = void>                                                      \
-   struct has_##NAME : std::false_type {};                                               \
-   template <class T>                                                                    \
-   struct has_##NAME<T, std::void_t<decltype(std::declval<T &>().NAME())>> : std::true_type {};
-
-CAND_HAS(charge)
-CAND_HAS(pdgId)
-CAND_HAS(vx)
-CAND_HAS(x)
-CAND_HAS(y)
-#undef CAND_HAS
-} // namespace cand_detail
-
 // A point at x, y, z. A class without x() and y(), such as BeamSpot, which only
-// has z, is drawn on the beam line.
+// has z, is drawn on the beam line; one without z() at z = 0.
 template<typename T>
 class VertexProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
 {
@@ -112,12 +144,14 @@ class VertexProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
 
       T& pv = (T&)(c_pv);
       REvePointSet* ps = new REvePointSet();
-      float x = 0, y = 0;
+      float x = 0, y = 0, z = 0;
       if constexpr (cand_detail::has_x<T>::value)
          x = pv.x();
       if constexpr (cand_detail::has_y<T>::value)
          y = pv.y();
-      ps->SetNextPoint(x, y, pv.z());
+      if constexpr (cand_detail::has_z<T>::value)
+         z = pv.z();
+      ps->SetNextPoint(x, y, z);
       ps->SetMarkerSize(4);
       this->SetupAddElement(ps, iItemHolder);
    }
@@ -145,9 +179,16 @@ class MuonProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
    using REveDataSimpleProxyBuilderTemplate<T>::BuildItem;
    void BuildItem(const T& c_electron, int /*idx*/, REveElement* iItemHolder, const REveViewContext* context) override
    {
-
+      if constexpr (!cand_detail::has_kinematics<T>)
+      {
+         cand_detail::NotDrawn<T>("MuonProxyBuilder", "pt(), eta() or phi()");
+      }
+      else
+      {
       T& electron = (T&)(c_electron);
-      int pdg = 11 * electron.charge();
+      int pdg = 0;
+      if constexpr (cand_detail::has_charge<T>::value)
+         pdg = 11 * electron.charge();
 
       float theta = EtaToTheta(electron.eta());
       float phi = electron.phi();
@@ -164,6 +205,7 @@ class MuonProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
       auto track = new REveTrack((TParticle*)(x), 1, muonPropagator());
       track->MakeTrack();
       this->SetupAddElement(track, iItemHolder, true);
+      }
    }
 };
 /////////////////////////////////////////////////////////////////////////////////////
@@ -392,6 +434,12 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
    void BuildItemViewType(const T& cdj, int idx, REveElement* iItemHolder,
                       const std::string& viewType, const REveViewContext* context) override
    {
+      if constexpr (!cand_detail::has_kinematics<T>)
+      {
+         cand_detail::NotDrawn<T>("JetProxyBuilder", "pt(), eta() or phi()");
+      }
+      else
+      {
       T& dj = (T&)(cdj);
       auto jet = new REveJetCone();
       jet->SetCylinder(context->GetMaxR() -5, context->GetMaxZ());
@@ -421,10 +469,17 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
       cell.phiMax = phi + ad;
       float pnts[24];
 
-      // an example of slices
+      // an example of slices; without the charged hadron fraction one slice
       std::vector<float> sliceVals;
-      sliceVals.push_back( dj.pt() * (1 - dj.chHEF()));
-      sliceVals.push_back( dj.pt() * dj.chHEF());
+      if constexpr (cand_detail::has_chHEF<T>::value)
+      {
+         sliceVals.push_back( dj.pt() * (1 - dj.chHEF()));
+         sliceVals.push_back( dj.pt() * dj.chHEF());
+      }
+      else
+      {
+         sliceVals.push_back(dj.pt());
+      }
 
       if (theta < transAngle || (3.14-theta) < transAngle)
       {
@@ -453,6 +508,9 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
       }
 
 #ifdef CMSNANO_SYNTH
+      // the synthetic tracks need the jet mass too
+      if constexpr (cand_detail::has_mass<T>::value)
+      {
       if (drawSynthTracks())
       {
          auto fwc = dynamic_cast<FWDataCollection *>(this->Collection());
@@ -466,7 +524,9 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
             this->SetupAddElement(track, iItemHolder, jetColor);
          }
       }
+      }
 #endif
+      }
    }
 
 
@@ -474,8 +534,11 @@ class JetProxyBuilder: public REveDataSimpleProxyBuilderTemplate<T>
 
    void LocalModelChanges(int idx, REveElement* el, const REveViewContext* ctx) override
    {
-      printf("LocalModelChanges jet %s ( %s )\n", el->GetCName(), el->FirstChild()->GetCName());
+      // no cone if the jet is not drawn
       REveJetCone* cone = dynamic_cast<REveJetCone*>(el->FirstChild());
+      if (!cone)
+         return;
+      printf("LocalModelChanges jet %s ( %s )\n", el->GetCName(), cone->GetCName());
       cone->SetLineColor(cone->GetMainColor());
    }
 };
@@ -492,6 +555,12 @@ public:
    virtual void BuildItemViewType(const T &c_met, int /*idx*/, ROOT::Experimental::REveElement *iItemHolder,
                                   const std::string &viewType, const REveViewContext *context) override
    {
+      if constexpr (!(cand_detail::has_pt<T>::value && cand_detail::has_phi<T>::value))
+      {
+         cand_detail::NotDrawn<T>("METProxyBuilder", "pt() or phi()");
+      }
+      else
+      {
       T& met = (T&)(c_met);
       using namespace TMath;
       double phi = met.phi();
@@ -574,6 +643,7 @@ public:
       // float value = met.et();
       float value = met.pt();
       marker->SetScale(energyScale * value);
+      }
    }
 };
 
@@ -610,6 +680,12 @@ class CandidateProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
    using REveDataSimpleProxyBuilderTemplate<T>::BuildItem;
    void BuildItem(const T& c_cand, int /*idx*/, REveElement* iItemHolder, const REveViewContext* context) override
    {
+      if constexpr (!cand_detail::has_kinematics<T>)
+      {
+         cand_detail::NotDrawn<T>("CandidateProxyBuilder", "pt(), eta() or phi()");
+      }
+      else
+      {
       T& cand = (T&)(c_cand);
 
       float theta = EtaToTheta(cand.eta());
@@ -629,6 +705,7 @@ class CandidateProxyBuilder : public REveDataSimpleProxyBuilderTemplate<T>
       auto track = new REveTrack(&t, context->GetPropagator());
       track->MakeTrack();
       this->SetupAddElement(track, iItemHolder, true);
+      }
    }
 };
 

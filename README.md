@@ -58,22 +58,30 @@ Plain `make` builds `evd`, the same as `make evd`.
 
 The Makefile looks for VSDNano in `~/root-dev/VSDNano`. To use another location, pass it to every `make` call, e.g. `make evd VSDNANO=/path/to/VSDNano`. `make evd` builds VSDNano's libraries if they are missing; after changing VSDNano, rebuild it with `make` in its own directory.
 
-A clean build takes about a minute with `-j`. Most of it is compiling the ROOT dictionaries: `EvdGui_dict.o`, the proxy builders, alone takes about 40 s.
-
-The build has four steps:
+The build has two steps:
 
 1. `libCmsNanoAod.so`: generic NanoAOD reading code.
-2. `gen-classes` reads the data file and the config, and generates `CmsNanoClasses.hxx/.cxx`, one class per collection, and the LinkDef for their proxy builders. Collections in the config that the data file does not have get no class; `gen-classes` says so.
-3. `libNanoClassesEvd.so`: the generated classes and their proxy builders.
-4. `evd`: `NanoProvider` plus VSDNano's event display, linked against VSDNano's `libVsdDict.so` and `libFWDict.so`.
+2. `evd`: `NanoProvider` plus VSDNano's event display, linked against VSDNano's `libVsdDict.so` and `libFWDict.so`.
 
-The generated classes depend on the data file and the config. `make` records both in `.gen_config` and regenerates the classes when either changes, so switching needs no `make clean`:
+### Generated classes
+
+cms-nano generates one C++ class per collection, with one accessor per branch, e.g. `nanoaod::Jet::pt()`. NanoAOD files differ in the branches of a collection: Jet has 68 members in a standard MC NanoAOD, 65 in data (no generator matching), 104 in JMENano and 299 in BTVNano, and a skim may drop some. The table view and the filter expressions use the accessors, so the classes are generated from the file that is opened, with exactly its members.
+
+The classes, and the proxy builders instantiated for them, are built the first time a file with a given layout is opened, which takes about a minute, and kept in `nano-classes/<key>/`, one directory per layout (see `NanoClassCache.h`). Files with the same layout, such as the files of one production, use the same directory: opening them takes no build. The key covers the collections' branch names and types in file order, the proxy builders of the config, the cms-nano headers they are compiled from, VSDNano's `FWDataCollection.h` and the ROOT version, so changing one of those builds new classes. `layout.txt` in each directory lists the members.
+
+`nano-cache` builds them in advance, lists and checks them:
 
 ```bash
-make -j$(nproc) evd ROOTFILE=/path/to/other_nano.root CONFIG=my_config.json
+make nano-cache
+./nano-cache --pin file1.root file2.root ...   # build the layouts of these files, keep them
+./nano-cache --list                            # the layouts in the cache, their collections and members
+./nano-cache --check file.root                 # compare every member, read through the class, with the file
+./nano-cache --clean 30                        # remove layouts not used for 30 days, unless pinned
 ```
 
-One build can open files with other layouts. The generated accessors find their branches by name in each file that is opened: a member the file does not have reads as 0, and one stored with another type is converted. A collection that the file does not have, or that has no compiled-in class, is left out of the display. `evd` prints a line for each, e.g. `Collection Jet: 45 of 68 members not in this file (read as 0), 10 with a different type (converted).` To see a collection, such as `GenPart`, build with a data file that has it.
+`serviceVSDMama` removes layouts not used for 30 days when it starts; pinned ones are kept while the cms-nano headers and ROOT stay the same. `make cleancache` removes the whole cache.
+
+Branch names go into generated code, so only plain C++ identifiers and the basic leaf types (`Float_t`, `Int_t`, ...) are accepted: a file with another branch name in a collection of the config is refused with a message. A collection whose class lacks a member its proxy builder draws with, e.g. a Jet without `eta()`, is shown in the table but not drawn.
 
 After upgrading ROOT, run `make clean` before rebuilding, and also `make clean` in VSDNano: its C++ modules must match the ROOT build.
 
@@ -132,7 +140,7 @@ echo '{"action": "load", "file": "/path/to/nano.root", "config": "/path/to/cmap.
        "user": "me", "logdir": "/tmp/logs", "logdirurl": "file:///tmp/logs/"}' | nc localhost 5556
 ```
 
-The reply gives the port and path of the new display, e.g. `{ 'port'=>10074, 'dir'=>'win1/?token=...', 'key'=>'...', 'log_fname'=>'...' }`, or `'error'` if the file or config can't be used. Starting a display takes about 8 s. `"config"` can be a path or the config itself as a JSON object; collections that the file does not have, or the service was not built with, are left out, see the session log. `{"action": "stop_server"}` stops the service.
+The reply gives the port and path of the new display, e.g. `{ 'port'=>10074, 'dir'=>'win1/?token=...', 'key'=>'...', 'log_fname'=>'...' }`, or `'error'` if the file or config can't be used. Starting a display takes about 5 s, plus about a minute the first time a file with a new layout is opened (see [Generated classes](#generated-classes)). `"config"` can be a path or the config itself as a JSON object; collections that the file does not have are left out, see the session log. `{"action": "stop_server"}` stops the service.
 
 ## Data
 
@@ -159,6 +167,7 @@ The reply gives the port and path of the new display, e.g. `{ 'port'=>10074, 'di
 - `var` is optional: proxy-builder parameters shown in the GUI, in VSDNano's format (see `FWDataCollection.h` there).
 - `EventInfo` is loaded but not shown as a collection.
 - A collection that is not in the data file is skipped, so one config serves files with and without it. `GenPart` (generator particles, drawn by `nanoaod::CandidateProxyBuilder`) is only in simulated samples, not in `BTag_100.root`.
+- The collections and proxy builders are part of a layout's key (see [Generated classes](#generated-classes)): adding a collection or changing a proxy builder builds new classes for the files that have it.
 
 The default table columns are set in `NanoProvider::SetupTables()` in `NanoProvider.h`. Columns can also be added in the GUI with "Edit Collection Columns".
 
@@ -216,6 +225,8 @@ NanoAOD jet dumping and a small HTML event display.
 | `evd`     | Build the event display |
 | `display` | Build and run the event display |
 | `serviceVSDMama` | Build the event display service, see `serviceVSDMama.cc` |
+| `nano-cache` | Build the tool that builds, lists and checks the generated classes |
+| `cleancache` | Remove the generated classes of all layouts (`nano-classes/`) |
 | `amtprint`| Build a test program that prints collection contents |
 | `externals` | Download and build Pythia 8 and FastJet into `external/` |
 | `clean`   | Remove all build outputs and generated classes |

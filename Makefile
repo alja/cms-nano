@@ -101,20 +101,18 @@ CmsNanoClasses_dict.o: CmsNanoClasses_dict.cxx CmsNanoClasses.hxx
 #=================== VISUALIZATION  ============================================
 #===============================================================================
 
-EvdGui_dict.cxx: NanoProxyBuilders.h SynthTracks.h CmsNanoClasses.hxx EvdGuiLinkDef.h .synth_config $(VSDNANO)/FWDataCollection.h
-	@rm -f EvdGui_dict.cxx
-	rootcling -f EvdGui_dict.cxx -I$(VSDNANO) $(SYNTH_FLAGS) NanoProxyBuilders.h EvdGuiLinkDef.h
+# evd and serviceVSDMama do not link the generated classes: each file's
+# classes and their proxy builders are built for its layout when a file with
+# that layout is first opened, into nano-classes/<key>/ (NanoClassCache.h,
+# NanoLayout.mk), and loaded from there. nano-cache builds them in advance,
+# lists and checks them.
 
 # Records SYNTH, rewritten only when it changes, so that switching it
-# rebuilds the dictionary and the libraries that depend on it.
+# rebuilds what depends on it.
 .synth_config: FORCE
 	@echo "$(SYNTH)" | cmp -s - $@ || echo "$(SYNTH)" > $@
 
 FORCE:
-
-
-EvdGui_dict.o: EvdGui_dict.cxx
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -fPIC -c $<
 
 $(SYNTHGEN)/libSynthJetGen.so:
 	$(MAKE) -C $(SYNTHGEN) libSynthJetGen.so
@@ -122,16 +120,6 @@ $(SYNTHGEN)/libSynthJetGen.so:
 # Download and build Pythia 8 and FastJet into $(SYNTHGEN)/../external
 externals:
 	$(MAKE) -C $(SYNTHGEN) externals
-
-libNanoClassesEvd.so: CmsNanoClasses.o CmsNanoClasses_dict.o EvdGui_dict.o libCmsNanoAod.so $(SYNTH_LIB)
-	$(CXX) -shared $(SONAME) -o $@ \
-		CmsNanoClasses.o \
-		CmsNanoClasses_dict.o \
-		EvdGui_dict.o \
-		-L. -lCmsNanoAod \
-		$(SYNTH_LDLIBS) \
-		-lEG -lGeom -lROOTWebDisplay -lROOTEve \
-		$(shell root-config --libs)
 
 $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so:
 	$(MAKE) -C $(VSDNANO) libVsdDict.so libFWDict.so
@@ -141,31 +129,44 @@ $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so:
 # FWEventManager.h: rebuild evd and serviceVSDMama when they change
 EVD_VSDNANO_SRC = $(VSDNANO)/evd_main.cc $(VSDNANO)/FWInvMassDialog.cc $(wildcard $(VSDNANO)/*.h)
 
-evd: evd.cxx NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
-	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -o $@ \
+# the class cache: the layout libraries need libCmsNanoAod.so and, with SYNTH, libSynthJetGen.so
+CLASS_CACHE = NanoClassCache.h NanoLayout.h NanoLayout.mk libCmsNanoAod.so $(SYNTH_LIB) .synth_config
+CACHE_DIRS  = -DVSDNANO_DIR='"$(VSDNANO)"' -DCMSNANO_DIR='"$(CURDIR)"'
+
+evd: evd.cxx NanoProvider.h $(CLASS_CACHE) $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
+	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) $(CACHE_DIRS) -o $@ \
 		evd.cxx \
 		-L. $(EXE_RPATH) \
 		-L$(VSDNANO) -Wl,-rpath,$(VSDNANO) \
 		$(NO_AS_NEEDED) \
-		-lNanoClassesEvd \
 		-lCmsNanoAod \
 		-lVsdDict \
 		-lFWDict \
 		-lEG -lGeom -lROOTWebDisplay -lROOTEve \
 		$(shell root-config --libs)
 
-serviceVSDMama: serviceVSDMama.cc NanoProvider.h libNanoClassesEvd.so $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
-	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) -DVSDNANO_DIR='"$(VSDNANO)"' -DCMSNANO_DIR='"$(CURDIR)"' -o $@ \
+serviceVSDMama: serviceVSDMama.cc NanoProvider.h $(CLASS_CACHE) $(VSDNANO)/libVsdDict.so $(VSDNANO)/libFWDict.so $(EVD_VSDNANO_SRC)
+	$(CXX) $(CPPFLAGS) -I$(VSDNANO) $(CXXFLAGS) $(CACHE_DIRS) -o $@ \
 		serviceVSDMama.cc \
 		-L. $(EXE_RPATH) \
 		-L$(VSDNANO) -Wl,-rpath,$(VSDNANO) \
 		$(NO_AS_NEEDED) \
-		-lNanoClassesEvd \
 		-lCmsNanoAod \
 		-lVsdDict \
 		-lFWDict \
 		-lEG -lGeom -lROOTWebDisplay -lROOTEve \
 		$(shell root-config --libs)
+
+nano-cache: nano-cache.cxx $(CLASS_CACHE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CACHE_DIRS) -o $@ \
+		nano-cache.cxx \
+		-L. $(EXE_RPATH) \
+		-lCmsNanoAod \
+		$(shell root-config --libs)
+
+# remove the class cache; it is rebuilt as files are opened
+cleancache:
+	rm -rf nano-classes
 
 display: evd
 	./evd $(ROOTFILE) --fconfig $(CONFIG)
@@ -212,7 +213,7 @@ clean:
 	rm -f EvdGui_dict.cxx EvdGui_dict.o EvdGui_dict_rdict.pcm
 	rm -f libNanoClassesEvd.so
 	rm -f libNanoClassesPrint.so
-	rm -f evd amtprint serviceVSDMama
+	rm -f evd amtprint serviceVSDMama nano-cache
 
 cleanevd:
 	rm -f CmsNanoClasses.md5 CmsNanoClasses.hxx CmsNanoClasses.cxx
