@@ -3,7 +3,7 @@
 //   nano-cache [--fconfig <config.json>] [--pin] <file> ...
 //       builds the classes for each file's layout unless they are in the cache,
 //       e.g. in advance for the common layouts; --pin keeps them from being
-//       removed when they are not used for a while
+//       removed by --clean
 //   nano-cache --check [--fconfig <config.json>] [--events <n>] <file>
 //       loads the classes for the file and compares every member of every
 //       collection, read through the generated class, with the file's leaf,

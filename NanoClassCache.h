@@ -22,14 +22,15 @@
 //     failed         the build failed, see build.log; remove the entry to try again
 //     last-used      touched by each session that loads it
 //     build-id       md5 of what the key covers besides the layout (origin.txt)
-//     pinned         kept by CleanOld() while this build is the same, e.g. the
-//                    layouts built in advance
+//     pinned         kept by nano-cache --clean while this build is the same,
+//                    e.g. the layouts built in advance
 //
 // and loaded by every session that opens a file with that layout.
 // key = md5 of layout.txt and of this build: the cms-nano headers the library
 // is compiled from, NanoLayout.mk, VSDNano's FWDataCollection.h, the ROOT
-// version and SYNTH. Changing one of those gives new keys; old entries are
-// removed by CleanOld() once they have not been used for a while.
+// version and SYNTH. Changing one of those gives new keys. Entries are never
+// removed automatically, a layout stays valid however long it is not used;
+// nano-cache --clean removes unused ones by hand.
 //
 // The dictionaries name their headers <key>/CmsNanoClasses.hxx and
 // <key>/NanoProxyBuilders.h (rootcling runs in nano-classes/), and the copy of

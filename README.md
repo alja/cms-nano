@@ -79,7 +79,7 @@ make nano-cache
 ./nano-cache --clean 30                        # remove layouts not used for 30 days, unless pinned
 ```
 
-`serviceVSDMama` removes layouts not used for 30 days when it starts; pinned ones are kept while the cms-nano headers and ROOT stay the same. `make cleancache` removes the whole cache.
+Layouts are never removed automatically; `--clean` removes unused ones by hand, and keeps pinned ones while the cms-nano headers and ROOT stay the same. `make cleancache` removes the whole cache.
 
 Branch names go into generated code, so only plain C++ identifiers and the basic leaf types (`Float_t`, `Int_t`, ...) are accepted: a file with another branch name in a collection of the config is refused with a message. A collection whose class lacks a member its proxy builder draws with, e.g. a Jet without `eta()`, is shown in the table but not drawn.
 

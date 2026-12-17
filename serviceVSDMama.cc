@@ -35,9 +35,6 @@ static const bool kSynth = false;
 
 static const char *kDefaultConfig = "cmap.json";
 
-// Days a class cache entry is kept after it was last used, unless pinned.
-static const int kCacheDays = 30;
-
 static NanoClassCache *g_classCache = nullptr;
 
 class MamaService : public FWService
@@ -145,7 +142,6 @@ int main(int argc, char *argv[])
    NanoClassCache cache(CMSNANO_DIR, VSDNANO_DIR, kSynth);
    g_classCache = &cache;
    printf("NanoAOD class cache: %s\n", cache.Dir().c_str());
-   cache.CleanOld(kCacheDays);
    WarmUpInterpreter();
    return service.Main(argc, argv);
 }
