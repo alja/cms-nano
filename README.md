@@ -98,9 +98,35 @@ kinit                       # files on EOS need a Kerberos ticket; or -k <keytab
 ./pin-layouts.sh            # the files of pin-files.txt; or ./pin-layouts.sh -j 4 my-files.txt
 ```
 
-It ends with `PIN-LAYOUTS OK`, or with `PIN-LAYOUTS FAILED` and exit code 1 if a layout could not be built, e.g. because a file was deleted from EOS: replace it in `pin-files.txt` with another file of its dataset and processing. Each layout has its own lock, so parallel builds are safe. The 26 layouts of `pin-files.txt` take about 4 minutes, 25 minutes one by one.
+It ends with `PIN-LAYOUTS OK`, or with `PIN-LAYOUTS FAILED` and exit code 1 if a layout could not be built, e.g. because a file was deleted from EOS: replace it in `pin-files.txt` with another file of its dataset and processing. How the list was made, and how to find the layouts of new productions, is described below. Each layout has its own lock, so parallel builds are safe. The 26 layouts of `pin-files.txt` take about 4 minutes, 25 minutes one by one.
 
 After upgrading ROOT, run `make clean` before rebuilding, and also `make clean` in VSDNano: its C++ modules must match the ROOT build.
+
+#### How `pin-files.txt` was made
+
+The list comes from a survey of CERN EOS in December 2026, which only read files and built nothing:
+
+1. Candidate files, 492 in all:
+   - for each data era from Run2015 to Run2026 under `/eos/cms/store/data`, up to three primary datasets (out of Muon0, Muon, JetMET0, EGamma0, EGamma, SingleMuon, DoubleMuon, JetHT, MuonEG, BTagMu, ParkingDoubleMuonLowMass0, ZeroBias), and one file of every NANOAOD processing of each;
+   - for each MC campaign under `/eos/cms/store/mc` with "Nano" in its name, two datasets, and one file of each of their first two processings;
+   - the 2026 prompt data in the POG flavours (BTV, JME, EGM, MuoPOG) and a 2025 RelVal.
+2. `./nano-cache --status` gives each file's layout key without building anything. The 492 files have 65 layouts.
+3. Only NanoAOD v9 to v15 were kept, the versions documented at https://cms-xpog.docs.cern.ch/autoDoc/. The older formats (the 2018 to 2020 productions and NanoAODv2) were left out. One file was taken per layout, a file with events, and with jets where there was a choice, so that the display can be tested with it.
+4. Each layout was built with `./nano-cache --pin` and checked with `./nano-cache --check`.
+
+To find the layouts of new productions that the cache doesn't have yet, list one file of each processing and look at their status, e.g. for the 2026 Muon0 data:
+
+```bash
+kinit
+E=/eos/cms/store
+for p in $E/data/Run2026*/Muon0/NANOAOD/*/; do
+  find $p -name '*.root' -size +20k 2>/dev/null | head -1
+done > candidates.txt
+./nano-cache --status $(cat candidates.txt) > status.txt
+grep '^missing' status.txt | awk '!seen[$2]++'    # one file per layout that is not built
+```
+
+The second column is the layout key. `ready` means the layout is in the cache. `missing` means it is not, and adding the file to `pin-files.txt` makes `pin-layouts.sh` build it. `none` means the file has no collection of the config, so there is nothing to build. A layout that is in neither the cache nor the list still works: its first user waits about a minute while it is built.
 
 ## Running
 

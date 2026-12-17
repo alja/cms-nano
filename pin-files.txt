@@ -5,6 +5,8 @@
 # Files do get deleted from EOS: replace one with another file of its dataset
 # and processing, after checking that ./nano-cache --status gives both the
 # same key.
+# How this list was made, and how to find new layouts: README.md, section
+# "How pin-files.txt was made".
 /eos/cms/store/data/Run2026D/JetMET0/NANOAOD/PromptBTVNano-v1/120000/02f15027-f74b-4157-a5d4-9555a4037930.root
 /eos/cms/store/data/Run2026C/Muon0/NANOAOD/PromptMuoPOGNano-v1/100000/23c81cea-a5e4-46ea-860e-38c39e835dea.root
 /eos/cms/store/mc/Run3Summer22EENanoAODv10/B0ToDstarTauNu_MuFilter_HardQCD_TuneCP5_13p6TeV-pythia8-evtgen/NANOAODSIM/Poisson60KeepRAW_124X_mcRun3_2022_realistic_postEE_v1-v2/30000/5915d6a1-c61b-4bc7-ba4c-0c31443212ed.root
