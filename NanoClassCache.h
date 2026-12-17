@@ -16,21 +16,32 @@
 //     EvdGuiLinkDef.h               instantiated for these classes
 //     libNanoClassesEvd.so, *_rdict.pcm, *_dict.cxx   built by NanoLayout.mk
 //     layout.txt     the layout: a file with this key must have exactly this layout
-//     origin.txt     the file it was built for, when, and what else the key covers
+//     key-input.cxx  includes what is compiled, for the key (see below)
+//     origin.txt     the file it was built for, when, and what the key covers
 //     build.log      make's output
 //     ready          written last, the entry is complete; or
 //     failed         the build failed, see build.log; remove the entry to try again
 //     last-used      touched by each session that loads it
-//     build-id       md5 of what the key covers besides the layout (origin.txt)
-//     pinned         kept by nano-cache --clean while this build is the same,
-//                    e.g. the layouts built in advance
+//     pinned         kept by nano-cache --clean while its key is the current
+//                    one, e.g. the layouts built in advance
 //
 // and loaded by every session that opens a file with that layout.
-// key = md5 of layout.txt and of this build: the cms-nano headers the library
-// is compiled from, NanoLayout.mk, VSDNano's FWDataCollection.h, the ROOT
-// version and SYNTH. Changing one of those gives new keys. Entries are never
-// removed automatically, a layout stays valid however long it is not used;
-// nano-cache --clean removes unused ones by hand.
+//
+// key = md5 of what the library is built from, listed in origin.txt:
+// - the generated sources and layout.txt, which come only from the file's
+//   Events tree and the config (cmap.json)
+// - what the compiler sees of the sources and of every header they, the proxy
+//   builders and the dictionaries include (ROOT, VSDNano, cms-nano, system),
+//   after the preprocessor (NanoLayout.mk key-input), with white space
+//   squeezed: comments, indentation and headers that are not included do not
+//   count
+// - the compiler version and flags, NanoLayout.mk, the ROOT version and SYNTH
+// so a ROOT commit or a cms-nano change gives new keys only if it changes what
+// is compiled. On each file open the sources are written to a new
+// nano-classes/.stage-<pid>-<n>/ to compute the key, about 0.3 s, and that
+// directory becomes the entry if the cache has none for the key. Entries are
+// never removed automatically, a layout stays valid however long it is not
+// used; nano-cache --clean removes unused ones by hand.
 //
 // The dictionaries name their headers <key>/CmsNanoClasses.hxx and
 // <key>/NanoProxyBuilders.h (rootcling runs in nano-classes/), and the copy of
@@ -64,10 +75,18 @@ class NanoClassCache
    std::string m_cmsnanoDir;
    std::string m_vsdnanoDir;
    bool        m_synth;
-   std::string m_dir;      // <cms-nano>/nano-classes
-   std::string m_buildId;  // what the key covers besides the layout, readable
+   std::string m_dir;            // <cms-nano>/nano-classes
+   int         m_stageCount = 0; // stage directories made by this process
 
    std::string m_loadedKey; // the layout whose classes this process has loaded
+
+   // The files generated for a layout (nanolayout::WriteSources), in the key as written.
+   static const std::vector<std::string> &Generated()
+   {
+      static const std::vector<std::string> files = {"layout.txt", "CmsNanoClasses.hxx", "CmsNanoClasses.cxx",
+                                                     "EvdNanoClassesLinkDef.h", "EvdGuiLinkDef.h"};
+      return files;
+   }
 
    static std::string ReadFile(const std::string &path)
    {
@@ -104,6 +123,11 @@ class NanoClassCache
       char buf[64];
       strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", localtime(&t));
       return buf;
+   }
+
+   static std::string Tail(const std::string &s, size_t n)
+   {
+      return s.size() > n ? s.substr(s.size() - n) : s;
    }
 
    // Runs args (no shell) with stdout and stderr to log, returns the exit code.
@@ -167,33 +191,206 @@ class NanoClassCache
       }
    };
 
-   bool Build(nanoaod::Event &ev, const nanolayout::Layout &l, const std::string &key, const std::string &dir,
-              std::string &error)
+   // A directory for the sources of one key, removed when the object goes
+   // away unless it became an entry (path cleared).
+   struct Stage
+   {
+      std::string path;
+      Stage() = default;
+      Stage(const Stage &) = delete;
+      Stage &operator=(const Stage &) = delete;
+      ~Stage()
+      {
+         std::error_code ec;
+         if (!path.empty())
+            std::filesystem::remove_all(path, ec);
+      }
+   };
+
+   bool NewStage(Stage &s, std::string &error)
    {
       namespace fs = std::filesystem;
       std::error_code ec;
-      fs::remove_all(dir, ec);
-      fs::create_directories(dir, ec);
+      fs::create_directories(m_dir, ec);
+      std::string path = m_dir + "/.stage-" + std::to_string(getpid()) + "-" + std::to_string(++m_stageCount);
+      fs::remove_all(path, ec);
+      fs::create_directories(path, ec);
       if (ec)
       {
-         error = "can not create " + dir + ": " + ec.message();
+         error = "can not create " + path + ": " + ec.message();
          return false;
       }
-      if (!nanolayout::WriteSources(ev, l, dir, error))
-         return false;
-      fs::copy_file(m_cmsnanoDir + "/NanoProxyBuilders.h", dir + "/NanoProxyBuilders.h", ec);
+      s.path = path;
+      return true;
+   }
+
+   // Copies the proxy builders and writes key-input.cxx next to the generated sources in dir.
+   bool AddCompiled(const std::string &dir, std::string &error)
+   {
+      namespace fs = std::filesystem;
+      std::error_code ec;
+      fs::copy_file(m_cmsnanoDir + "/NanoProxyBuilders.h", dir + "/NanoProxyBuilders.h",
+                    fs::copy_options::overwrite_existing, ec);
       if (ec)
       {
          error = "can not copy NanoProxyBuilders.h to " + dir + ": " + ec.message();
          return false;
       }
+      std::ofstream o(dir + "/key-input.cxx");
+      o << "// What the library of this layout is compiled from, for its key (NanoClassCache.h):\n"
+           "// the headers the dictionaries include, as rootcling writes them, the classes and\n"
+           "// the proxy builders.\n"
+           "#define R__NO_DEPRECATION\n"
+           "#include <cstddef>\n"
+           "#include <cstdio>\n"
+           "#include <cstdlib>\n"
+           "#include <cstring>\n"
+           "#include <cassert>\n"
+           "#define G__DICTIONARY\n"
+           "#include \"ROOT/RConfig.hxx\"\n"
+           "#include \"TClass.h\"\n"
+           "#include \"TDictAttributeMap.h\"\n"
+           "#include \"TInterpreter.h\"\n"
+           "#include \"TROOT.h\"\n"
+           "#include \"TBuffer.h\"\n"
+           "#include \"TMemberInspector.h\"\n"
+           "#include \"TVirtualMutex.h\"\n"
+           "#include \"TError.h\"\n"
+           "#define G__ROOT\n"
+           "#include \"RtypesImp.h\"\n"
+           "#include \"TIsAProxy.h\"\n"
+           "#include \"TFileMergeInfo.h\"\n"
+           "#include <algorithm>\n"
+           "#include \"TCollectionProxyInfo.h\"\n"
+           "#include \"TDataMember.h\"\n"
+           "#include \"CmsNanoClasses.cxx\"\n"
+           "#include \"NanoProxyBuilders.h\"\n";
+      if (!o)
       {
-         std::ofstream o(dir + "/origin.txt");
-         o << "built for " << ev.GetFile()->GetName() << "\non " << Now() << " by pid " << getpid()
-           << "\nkey = md5 of layout.txt and of this build:\n"
-           << m_buildId;
-         std::ofstream(dir + "/build-id") << BuildIdMd5();
+         error = "can not write " + dir + "/key-input.cxx";
+         return false;
       }
+      return true;
+   }
+
+   // Text without its layout: runs of white space as one space, no blank
+   // lines, so that reindenting a header does not change a key.
+   static std::string Squeeze(const std::string &s)
+   {
+      std::string out;
+      out.reserve(s.size());
+      bool space = false;
+      for (char c : s)
+      {
+         if (c == '\n')
+         {
+            if (!out.empty() && out.back() != '\n')
+               out += '\n';
+            space = false;
+         }
+         else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
+            space = true;
+         else
+         {
+            if (space && !out.empty() && out.back() != '\n')
+               out += ' ';
+            space = false;
+            out += c;
+         }
+      }
+      return out;
+   }
+
+   // The key of the sources in dir, and its parts, readable, for origin.txt.
+   bool ComputeKey(const std::string &dir, std::string &key, std::string &parts, std::string &error)
+   {
+      std::string gen;
+      for (const std::string &f : Generated())
+         gen += f + "\n" + ReadFile(dir + "/" + f) + "\n";
+
+      std::string out = dir + "/key-input.out";
+      std::vector<std::string> args = {"make",
+                                       "-s",
+                                       "--no-print-directory",
+                                       "-f",
+                                       m_cmsnanoDir + "/NanoLayout.mk",
+                                       "key-input",
+                                       "SRC=" + dir,
+                                       "CMSNANO=" + m_cmsnanoDir,
+                                       "VSDNANO=" + m_vsdnanoDir,
+                                       std::string("SYNTH=") + (m_synth ? "1" : "0")};
+      int rc = Run(args, out);
+      std::string pp = ReadFile(out);
+      std::error_code ec;
+      std::filesystem::remove(out, ec);
+      if (rc != 0)
+      {
+         // stdout and stderr are in one file: the error lines, not the end of the output
+         std::string errs, line;
+         std::istringstream in(pp);
+         while (std::getline(in, line) && errs.size() < 2000)
+            if (line.find("rror") != std::string::npos)
+               errs += line + "\n";
+         error = "the preprocessor failed on the classes of this file (exit " + std::to_string(rc) + "):\n" + errs;
+         return false;
+      }
+      std::string squeezed = Squeeze(pp);
+      parts = "generated sources and layout.txt " + Md5(gen) + "\n" +
+              "compiler input after the preprocessor, white space squeezed " + Md5(squeezed) + ", " +
+              std::to_string(squeezed.size()) + " bytes, from\n   " + pp.substr(0, pp.find('\n')) +
+              "\n" + "NanoLayout.mk " + Md5(ReadFile(m_cmsnanoDir + "/NanoLayout.mk")) + "\n" + "ROOT " +
+              gROOT->GetVersion() + "\n" + "SYNTH " + (m_synth ? "1" : "0") + "\n";
+      key = Md5(parts);
+      return true;
+   }
+
+   // The sources of the file's layout in a new stage directory, and their key.
+   bool StageLayout(nanoaod::Event &ev, const nanolayout::Layout &l, Stage &s, std::string &key,
+                    std::string &parts, std::string &error)
+   {
+      return NewStage(s, error) && nanolayout::WriteSources(ev, l, s.path, error) && AddCompiled(s.path, error) &&
+             ComputeKey(s.path, key, parts, error);
+   }
+
+   // The key the entry in dir would have now: of its generated sources, with
+   // the current headers, proxy builders and ROOT.
+   bool CurrentKeyOf(const std::string &dir, std::string &key, std::string &error)
+   {
+      namespace fs = std::filesystem;
+      Stage s;
+      if (!NewStage(s, error))
+         return false;
+      for (const std::string &f : Generated())
+      {
+         std::error_code ec;
+         fs::copy_file(dir + "/" + f, s.path + "/" + f, ec);
+         if (ec)
+         {
+            error = dir + " has no " + f;
+            return false;
+         }
+      }
+      std::string parts;
+      return AddCompiled(s.path, error) && ComputeKey(s.path, key, parts, error);
+   }
+
+   // Makes the stage the entry dir of key and builds it there.
+   bool Build(Stage &s, const std::string &key, const std::string &dir, const std::string &parts,
+              const std::string &file, std::string &error)
+   {
+      namespace fs = std::filesystem;
+      std::error_code ec;
+      fs::remove_all(dir, ec);
+      fs::rename(s.path, dir, ec);
+      if (ec)
+      {
+         error = "can not rename " + s.path + " to " + dir + ": " + ec.message();
+         return false;
+      }
+      s.path.clear();
+      std::ofstream(dir + "/origin.txt") << "built for " << file << "\non " << Now() << " by pid " << getpid()
+                                         << "\nkey = md5 of:\n"
+                                         << parts;
 
       printf("NanoClassCache: building the classes for the layout of this file, the first file with it: about a "
              "minute ...\n");
@@ -213,9 +410,7 @@ class NanoClassCache
       {
          Touch(dir + "/failed");
          printf("NanoClassCache: the build failed (exit %d), the end of %s/build.log:\n", rc, dir.c_str());
-         std::string log = ReadFile(dir + "/build.log");
-         size_t from = log.size() > 3000 ? log.size() - 3000 : 0;
-         printf("%s\n", log.substr(from).c_str());
+         printf("%s\n", Tail(ReadFile(dir + "/build.log"), 3000).c_str());
          error = "Building the classes for this file failed, see " + dir + "/build.log.";
          return false;
       }
@@ -224,29 +419,21 @@ class NanoClassCache
       return true;
    }
 
-   // What a key covers besides the layout, read each time: the files can change while a service runs.
-   void UpdateBuildId()
-   {
-      std::string id = std::string("ROOT ") + gROOT->GetVersion() + " " + gROOT->GetGitCommit() + "\nSYNTH " +
-                       (m_synth ? "1" : "0") + "\n";
-      for (const std::string &f : {m_cmsnanoDir + "/CmsNanoAod.hxx", m_cmsnanoDir + "/NanoLayout.h",
-                                   m_cmsnanoDir + "/NanoLayout.mk", m_cmsnanoDir + "/NanoProxyBuilders.h",
-                                   m_cmsnanoDir + "/SynthTracks.h", m_vsdnanoDir + "/FWDataCollection.h"})
-         id += Md5(ReadFile(f)) + " " + f + "\n";
-      m_buildId = id;
-   }
-
 public:
    NanoClassCache(const std::string &cmsnanoDir, const std::string &vsdnanoDir, bool synth)
       : m_cmsnanoDir(cmsnanoDir), m_vsdnanoDir(vsdnanoDir), m_synth(synth), m_dir(cmsnanoDir + "/nano-classes")
    {
-      UpdateBuildId();
    }
 
    const std::string &Dir() const { return m_dir; }
 
-   // md5 of what a key covers besides the layout; an entry's build-id file
-   std::string BuildIdMd5() const { return Md5(m_buildId); }
+   // Whether the entry in dir still has the key it would get now, that is,
+   // whether a file with its layout would use it. Takes about 0.3 s.
+   bool IsCurrent(const std::string &dir)
+   {
+      std::string key, error;
+      return CurrentKeyOf(dir, key, error) && key == std::filesystem::path(dir).filename().string();
+   }
 
    // Call after ev.OpenFile(). Builds the classes of the file's layout unless
    // they are in the cache, and with load, loads them (one layout per process).
@@ -266,14 +453,14 @@ public:
          return true;
       }
 
-      UpdateBuildId();
-      std::string key = Md5(m_buildId + l.text);
+      Stage s;
+      std::string key, parts;
+      if (!StageLayout(ev, l, s, key, parts, error))
+         return false;
       std::string dir = m_dir + "/" + key;
       if (keyOut)
          *keyOut = key;
 
-      std::error_code ec;
-      std::filesystem::create_directories(m_dir, ec);
       {
          Lock lock(m_dir + "/" + key + ".lock",
                    "NanoClassCache: another session is building the classes for this layout, waiting for it ...");
@@ -297,7 +484,7 @@ public:
                     "/build.log; remove that directory to try again.";
             return false;
          }
-         else if (!Build(ev, l, key, dir, error))
+         else if (!Build(s, key, dir, parts, ev.GetFile()->GetName(), error))
          {
             return false;
          }
@@ -338,8 +525,10 @@ public:
          return "error: " + l.error;
       if (l.n_classes == 0)
          return "none";
-      UpdateBuildId();
-      key = Md5(m_buildId + l.text);
+      Stage s;
+      std::string parts, error;
+      if (!StageLayout(ev, l, s, key, parts, error))
+         return "error: " + error;
       std::string dir = m_dir + "/" + key;
       if (Exists(dir + "/ready"))
          return ReadFile(dir + "/layout.txt") == l.text ? "ready" : "error: the entry has a different layout.txt";
@@ -348,15 +537,15 @@ public:
       return Exists(dir) ? "incomplete" : "missing";
    }
 
-   // Removes the entries not used for days, unless in use, or pinned and of
-   // this build (an entry of an earlier build is never used again).
+   // Removes the entries not used for days, unless in use, or pinned and
+   // current (IsCurrent; an entry that is not current is never used again),
+   // and stage directories left by a process that died a day ago.
    void CleanOld(int days)
    {
       namespace fs = std::filesystem;
       std::error_code ec;
       if (!fs::is_directory(m_dir, ec))
          return;
-      UpdateBuildId();
       auto now = fs::file_time_type::clock::now();
       std::vector<std::string> old;
       for (auto &e : fs::directory_iterator(m_dir, ec))
@@ -364,7 +553,14 @@ public:
          if (!e.is_directory(ec))
             continue;
          std::string d = e.path().string();
-         if (Exists(d + "/pinned") && ReadFile(d + "/build-id") == BuildIdMd5())
+         std::string name = e.path().filename().string();
+         if (name[0] == '.')
+         {
+            if (name.compare(0, 7, ".stage-") == 0 && now - fs::last_write_time(d, ec) > std::chrono::hours(24))
+               fs::remove_all(d, ec);
+            continue;
+         }
+         if (Exists(d + "/pinned") && IsCurrent(d))
             continue;
          std::string stamp = Exists(d + "/last-used") ? d + "/last-used" : d;
          auto t = fs::last_write_time(stamp, ec);

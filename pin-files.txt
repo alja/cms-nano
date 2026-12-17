@@ -1,0 +1,33 @@
+# NanoAOD files for pin-layouts.sh, one file per class layout: NanoAOD v9 to
+# v15, data and MC, standard and the POG flavours (BTV, JME, EGM, MuoPOG), on
+# CERN EOS (BTag_100.root here has the layout of standard Run2026 data). A file
+# of the same dataset and processing has the same layout.
+# Files do get deleted from EOS: replace one with another file of its dataset
+# and processing, after checking that ./nano-cache --status gives both the
+# same key.
+/eos/cms/store/data/Run2026D/JetMET0/NANOAOD/PromptBTVNano-v1/120000/02f15027-f74b-4157-a5d4-9555a4037930.root
+/eos/cms/store/data/Run2026C/Muon0/NANOAOD/PromptMuoPOGNano-v1/100000/23c81cea-a5e4-46ea-860e-38c39e835dea.root
+/eos/cms/store/mc/Run3Summer22EENanoAODv10/B0ToDstarTauNu_MuFilter_HardQCD_TuneCP5_13p6TeV-pythia8-evtgen/NANOAODSIM/Poisson60KeepRAW_124X_mcRun3_2022_realistic_postEE_v1-v2/30000/5915d6a1-c61b-4bc7-ba4c-0c31443212ed.root
+/eos/cms/store/data/Run2022A/DoubleMuon/NANOAOD/22Sep2023-v1/40000/00db7c01-8c20-4e65-8994-d59259accbc9.root
+/eos/cms/store/mc/RunIII2024Summer24NanoAOD/Ato2Mu-2HDMPlusS_Par-M-6_TuneCP5_13p6TeV_pythia8/NANOAODSIM/140X_mcRun3_2024_realistic_v26-v2/2830000/3d7c14c2-2592-4713-b0de-c88c1b8e1071.root
+/eos/cms/store/data/Run2016G/JetHT/NANOAOD/UL2016_JMENanoAODv15-v2/140000/03eaf61b-9138-417b-ba57-78030646ab7e.root
+/eos/cms/store/data/Run2016B/JetHT/NANOAOD/HIPM_UL2016_BTVNanoAODv15-v1/2550000/1329c021-773c-4b0f-aae4-82520b5c5b13.root
+/eos/cms/store/data/Run2022A/EGamma/NANOAOD/ReRecoNanoAODv11-v1/2540000/0db7307e-05b5-471d-8cc8-421b1128424d.root
+/eos/cms/store/data/Run2024C/EGamma0/NANOAOD/2024CDEReprocessing-v1/140000/46e09964-0179-4188-84cd-ff6c51aaa62c.root
+/eos/cms/store/data/Run2016B/DoubleMuon/NANOAOD/ver1_HIPM_UL2016_MiniAODv2_JMENanoAODv9-v1/2430000/697B304B-9908-164A-B5F0-44EE9F9B71A8.root
+/eos/cms/store/data/Run2023C/Muon0/NANOAOD/PromptNanoAODv11p9_v1-v1/2810000/0d7bec23-e475-4659-a7eb-ea8753f60b30.root
+/eos/cms/store/mc/Run3Winter23NanoAOD/B0ToDstarTauNu_MuFilter_HardQCD_TuneCP5_13p6TeV_pythia8-evtgen/NANOAODSIM/GTv3Digi_GTv3_MiniGTv3_NanoGTv3_N1_126X_mcRun3_2023_forPU65_v3-v2/2560000/b5bfa83a-68a6-482b-8cf1-ead13bb375d3.root
+/eos/cms/store/data/Run2016B/SingleMuon/NANOAOD/ver2_HIPM_UL2016_MiniAODv2_NanoAODv9-v2/2520000/0BDA2469-4879-A343-9F6D-2F05696FFC2A.root
+/eos/cms/store/data/Run2026A/Muon0/NANOAOD/PromptReco-v1/000/401/614/00000/a7116e23-f7fc-46a6-91a2-c26a5788db69.root
+/eos/cms/store/mc/Run3Summer22NanoAODv12/ADD-monojet_N-2_MD-12000_TuneCP5_13p6TeV-pythia8/NANOAODSIM/130X_mcRun3_2022_realistic_v5-v3/2540000/157367ff-953d-4e7d-b121-b3121f107634.root
+/eos/cms/store/data/Run2024C/JetMET0/NANOAOD/ECAL_CC_HCAL_DI_JMENano-v1/1210000/25afb369-0321-4187-9b8f-a4d81adca88d.root
+/eos/cms/store/mc/RunIISummer20UL16NanoAODAPVv15/bbH_HToZZTo4L_M115_TuneCP2_13TeV-jhugenv7011-pythia8/NANOAODSIM/150X_mcRun2_asymptotic_preVFP_v1-v1/2560000/0a36489f-728a-4494-8b98-c0ded0ab6830.root
+/eos/cms/store/data/Run2023C/Muon0/NANOAOD/PromptNanoAODv12_v3-v1/2820000/06016306-c7c1-4e43-913f-243339874d29.root
+/eos/cms/store/data/Run2026C/EGamma0/NANOAOD/PromptEGMNano-v1/100000/218d9ba8-8907-4ddd-bec6-86fef0f506ad.root
+/eos/cms/store/relval/CMSSW_15_0_0/RelValTenTau_15_500/NANOAODSIM/PU_142X_mcRun3_2025_realistic_v7_STD_2025_PU-v2/2580000/dd903417-208c-4210-94ae-16c470316108.root
+/eos/cms/store/data/Run2023A/Muon0/NANOAOD/PromptNanoAODv11p9_v2-v1/50000/2a739c7c-cc6f-43f0-a9da-19543be03bf8.root
+/eos/cms/store/mc/RunIILowPUSummer20UL17NanoAODv9/DiPhoton_pomflux_Pt-20_TuneCP5_lowPU_13TeV-pythia8/NANOAODSIM/106X_mc2017_realistic_v9For2017H_v1-v2/100000/05854905-5A4F-3A41-A47A-CF9C15FFCF5C.root
+/eos/cms/store/data/Run2022C/Muon/NANOAOD/JMENano12p5-v2/2560000/088d727d-f00f-4752-9cd7-c83ea3ba7ca4.root
+/eos/cms/store/mc/Run3Summer22EENanoAODv13/ADDGravTo2G_NegInt-0_LambdaT-10000_M-1000To2000_TuneCP5_13p6TeV_pythia8/NANOAODSIM/133X_mcRun3_2022_realistic_postEE_ForNanov13_v1-v2/2560000/39a88158-3975-49c9-b478-5294d0b1f390.root
+/eos/cms/store/data/Run2026B/Muon0/NANOAOD/PromptJMENano-v1/100000/00d1e2ab-7b18-4007-a474-473118fe0199.root
+/eos/cms/store/data/Run2016E/JetHT/NANOAOD/HIPM_UL2016_NanoAODv15-v1/100000/007c9510-9fd0-469e-b722-16d789578b50.root

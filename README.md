@@ -67,7 +67,13 @@ The build has two steps:
 
 cms-nano generates one C++ class per collection, with one accessor per branch, e.g. `nanoaod::Jet::pt()`. NanoAOD files differ in the branches of a collection: Jet has 68 members in a standard MC NanoAOD, 65 in data (no generator matching), 104 in JMENano and 299 in BTVNano, and a skim may drop some. The table view and the filter expressions use the accessors, so the classes are generated from the file that is opened, with exactly its members.
 
-The classes, and the proxy builders instantiated for them, are built the first time a file with a given layout is opened, which takes about a minute, and kept in `nano-classes/<key>/`, one directory per layout (see `NanoClassCache.h`). Files with the same layout, such as the files of one production, use the same directory: opening them takes no build. The key covers the collections' branch names and types in file order, the proxy builders of the config, the cms-nano headers they are compiled from, VSDNano's `FWDataCollection.h` and the ROOT version, so changing one of those builds new classes. `layout.txt` in each directory lists the members.
+The classes, and the proxy builders instantiated for them, are built the first time a file with a given layout is opened, which takes about a minute, and kept in `nano-classes/<key>/`, one directory per layout (see `NanoClassCache.h`). Files with the same layout, such as the files of one production, use the same directory: opening them takes no build. The key is the md5 of what the library is built from:
+
+- the generated classes and `layout.txt`, which come only from the file's Events tree and the config: the collections' branch names and types in file order, and the proxy builders;
+- what the compiler sees of them, of the proxy builders and of every header they include (ROOT, VSDNano, cms-nano), after the preprocessor, so comments, indentation and headers that are not included don't count;
+- the compiler version and flags, `NanoLayout.mk`, the ROOT version (not the commit) and `SYNTH`.
+
+A ROOT commit or a cms-nano change therefore builds new classes only if it changes what is compiled into them. Computing the key takes about 0.3 s per file open. `layout.txt` in each directory lists the members, and `origin.txt` lists the parts of the key.
 
 `nano-cache` builds them in advance, lists and checks them:
 
@@ -79,9 +85,20 @@ make nano-cache
 ./nano-cache --clean 30                        # remove layouts not used for 30 days, unless pinned
 ```
 
-Layouts are never removed automatically; `--clean` removes unused ones by hand, and keeps pinned ones while the cms-nano headers and ROOT stay the same. `make cleancache` removes the whole cache.
+Layouts are never removed automatically; `--clean` removes unused ones by hand, and keeps pinned ones while they are current, that is, while their key is still the one a file with their layout gets. `--list` shows which are current. `make cleancache` removes the whole cache.
 
 Branch names go into generated code, so only plain C++ identifiers and the basic leaf types (`Float_t`, `Int_t`, ...) are accepted: a file with another branch name in a collection of the config is refused with a message. A collection whose class lacks a member its proxy builder draws with, e.g. a Jet without `eta()`, is shown in the table but not drawn.
+
+#### Building the layouts before a new version goes live
+
+A new ROOT version, or a change in what is compiled into the classes (see the key above), gives new keys, and a new cms-nano directory starts with an empty cache. For a service, build the common layouts in the new build before switching to it, so that users don't wait for them. `pin-files.txt` lists one file per layout, for NanoAOD v9 to v15 on CERN EOS, and `pin-layouts.sh` builds and pins them, 8 at a time:
+
+```bash
+kinit                       # files on EOS need a Kerberos ticket; or -k <keytab> <principal>
+./pin-layouts.sh            # the files of pin-files.txt; or ./pin-layouts.sh -j 4 my-files.txt
+```
+
+It ends with `PIN-LAYOUTS OK`, or with `PIN-LAYOUTS FAILED` and exit code 1 if a layout could not be built, e.g. because a file was deleted from EOS: replace it in `pin-files.txt` with another file of its dataset and processing. Each layout has its own lock, so parallel builds are safe. The 26 layouts of `pin-files.txt` take about 4 minutes, 25 minutes one by one.
 
 After upgrading ROOT, run `make clean` before rebuilding, and also `make clean` in VSDNano: its C++ modules must match the ROOT build.
 

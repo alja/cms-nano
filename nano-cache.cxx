@@ -14,8 +14,10 @@
 //       and the collections with their number of members; --dump writes each
 //       layout to <dir>/<key>.txt, as layout.txt in the cache
 //   nano-cache --list
+//       the entries, their collections, and whether each is current: built
+//       from what the headers and ROOT are now (about 0.3 s per entry)
 //   nano-cache --clean <days>
-//       removes the entries not used for that many days, unless pinned
+//       removes the entries not used for that many days, unless pinned and current
 
 #include "NanoClassCache.h"
 
@@ -221,7 +223,7 @@ static int List(NanoClassCache &cache)
    std::error_code ec;
    std::vector<fs::path> dirs;
    for (auto &e : fs::directory_iterator(cache.Dir(), ec))
-      if (e.is_directory(ec))
+      if (e.is_directory(ec) && e.path().filename().string()[0] != '.') // not the stage directories
          dirs.push_back(e.path());
    std::sort(dirs.begin(), dirs.end());
    for (auto &d : dirs)
@@ -229,11 +231,8 @@ static int List(NanoClassCache &cache)
       std::string s = d.string();
       auto has = [&](const char *f) { return fs::exists(s + "/" + f, ec); };
       std::string state = has("ready") ? "ready" : has("failed") ? "FAILED" : "incomplete";
-      std::ifstream bid(s + "/build-id");
-      std::string id;
-      std::getline(bid, id);
-      if (id != cache.BuildIdMd5())
-         state += ", earlier build";
+      if (!cache.IsCurrent(s))
+         state += ", not current (a file with this layout would get a new key)";
       uintmax_t size = 0;
       for (auto &f : fs::directory_iterator(d, ec))
          if (f.is_regular_file(ec))

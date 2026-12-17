@@ -9,8 +9,10 @@
 # dictionaries name their headers <key>/...: a session parses the headers of
 # the layout it has loaded, never another file of the same name.
 
-ifndef KEY
-  $(error KEY is not set)
+ifeq ($(filter key-input,$(MAKECMDGOALS)),)
+  ifndef KEY
+    $(error KEY is not set)
+  endif
 endif
 
 K        := $(KEY)
@@ -43,4 +45,13 @@ $(K)/libNanoClassesEvd.so: $(K)/CmsNanoClasses.o $(K)/CmsNanoClasses_dict.o $(K)
 		$(shell root-config --libs)
 	rm -f $^
 
-.PHONY: all
+# The input of an entry's key (NanoClassCache.h): the compiler, the flags and,
+# after the preprocessor, what is compiled, from SRC/key-input.cxx, which
+# includes the generated sources, the copy of NanoProxyBuilders.h and the
+# headers of the dictionaries. Run in SRC, so __FILE__ in those headers does
+# not name that directory.
+key-input:
+	@echo "compiler: $$($(CXX) --version | head -1), flags: $(CPPFLAGS) $(CXXFLAGS)"
+	@cd $(SRC) && $(CXX) -E -P $(CPPFLAGS) $(CXXFLAGS) key-input.cxx
+
+.PHONY: all key-input

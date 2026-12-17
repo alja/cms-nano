@@ -10,3 +10,10 @@ EvdNanoClassesLinkDef.h
 # per-layout class cache, see NanoClassCache.h
 nano-classes/
 nano-cache
+# build outputs
+*.o
+*_dict.cxx
+*_rdict.pcm
+*.so
+/evd
+/serviceVSDMama

@@ -294,11 +294,11 @@ void Event::OpenFileAndUseTree(const std::string& file_name, const std::string& 
 {
    m_file = TFile::Open(file_name.c_str());
 
-   if (m_file == nullptr || m_file->IsZombie()) throw std::runtime_error("file opening root file");
+   if (m_file == nullptr || m_file->IsZombie()) throw std::runtime_error("failed to open the ROOT file");
 
    TTree *tree = (TTree*) m_file->Get("Events");
 
-   if (tree == nullptr) throw std::runtime_error("fail getting Events tree");
+   if (tree == nullptr) throw std::runtime_error("failed to get the Events tree");
 
    UseTree(tree);
 }
