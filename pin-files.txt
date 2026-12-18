@@ -13,9 +13,9 @@
 /eos/cms/store/data/Run2022A/DoubleMuon/NANOAOD/22Sep2023-v1/40000/00db7c01-8c20-4e65-8994-d59259accbc9.root
 /eos/cms/store/mc/RunIII2024Summer24NanoAOD/Ato2Mu-2HDMPlusS_Par-M-6_TuneCP5_13p6TeV_pythia8/NANOAODSIM/140X_mcRun3_2024_realistic_v26-v2/2830000/3d7c14c2-2592-4713-b0de-c88c1b8e1071.root
 /eos/cms/store/data/Run2016G/JetHT/NANOAOD/UL2016_JMENanoAODv15-v2/140000/03eaf61b-9138-417b-ba57-78030646ab7e.root
-/eos/cms/store/data/Run2016B/JetHT/NANOAOD/HIPM_UL2016_BTVNanoAODv15-v1/2550000/1329c021-773c-4b0f-aae4-82520b5c5b13.root
+/eos/cms/store/data/Run2016C/JetHT/NANOAOD/HIPM_UL2016_BTVNanoAODv15-v1/2550000/05cecd79-c117-4d54-9524-4377e28eda07.root
 /eos/cms/store/data/Run2022A/EGamma/NANOAOD/ReRecoNanoAODv11-v1/2540000/0db7307e-05b5-471d-8cc8-421b1128424d.root
-/eos/cms/store/data/Run2024C/EGamma0/NANOAOD/2024CDEReprocessing-v1/140000/46e09964-0179-4188-84cd-ff6c51aaa62c.root
+/eos/cms/store/data/Run2024C/EGamma0/NANOAOD/2024CDEReprocessing-v2/2520000/1ad5e082-4aa8-496d-b1b0-36356d95452a.root
 /eos/cms/store/data/Run2016B/DoubleMuon/NANOAOD/ver1_HIPM_UL2016_MiniAODv2_JMENanoAODv9-v1/2430000/697B304B-9908-164A-B5F0-44EE9F9B71A8.root
 /eos/cms/store/data/Run2023C/Muon0/NANOAOD/PromptNanoAODv11p9_v1-v1/2810000/0d7bec23-e475-4659-a7eb-ea8753f60b30.root
 /eos/cms/store/mc/Run3Winter23NanoAOD/B0ToDstarTauNu_MuFilter_HardQCD_TuneCP5_13p6TeV_pythia8-evtgen/NANOAODSIM/GTv3Digi_GTv3_MiniGTv3_NanoGTv3_N1_126X_mcRun3_2023_forPU65_v3-v2/2560000/b5bfa83a-68a6-482b-8cf1-ead13bb375d3.root
