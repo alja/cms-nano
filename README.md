@@ -185,6 +185,24 @@ echo '{"action": "load", "file": "/path/to/nano.root", "config": "/path/to/cmap.
 
 The reply gives the port and path of the new display, e.g. `{ 'port'=>10074, 'dir'=>'win1/?token=...', 'key'=>'...', 'log_fname'=>'...' }`, or `'error'` if the file or config can't be used. Starting a display takes about 5 s, plus about a minute the first time a file with a new layout is opened (see [Generated classes](#generated-classes)). `"config"` can be a path or the config itself as a JSON object; collections that the file does not have are left out, see the session log. `{"action": "stop_server"}` stops the service.
 
+### Deploying a new build
+
+A service runs from its build directory, and its classes are in that directory's `nano-classes/`. To deploy a new version of ROOT, VSDNano or cms-nano without users waiting for class builds, build it in a new directory next to the running one, and switch only when all of the following steps have passed:
+
+1. Clone cms-nano into a new directory, e.g. named after its commit, copy the `.rootrc` of the running service into it, and build:
+
+   ```bash
+   make -j16 serviceVSDMama evd nano-cache VSDNANO=/path/to/VSDNano
+   ```
+
+   `VSDNANO` is needed when VSDNano is not in `~/root-dev/VSDNano` (see [Building cms-nano](#building-cms-nano)). After a ROOT upgrade, run `make clean` in VSDNano first: its C++ modules must match the ROOT build.
+2. Build the layouts, as in [Building the layouts before a new version goes live](#building-the-layouts-before-a-new-version-goes-live): `./pin-layouts.sh` for `pin-files.txt`, then `./pin-layouts.sh my-samples.txt` for the files the host offers its users, e.g. the sample buttons of the web front end. Files on EOS need a Kerberos ticket, or `-k <keytab> <principal>`. Both must end with `PIN-LAYOUTS OK`.
+3. Check some layouts, at least one data, one MC and one POG flavour (BTV, JME, ...): `./nano-cache --check --events 3 file.root` must end with `CHECK OK`.
+4. Start the new service on a spare port, e.g. `./serviceVSDMama --port 5561`, open a display through it (see the request above) and look at it in a browser. The session log must say `NanoClassCache: classes for this layout are in ...`: the layout was in the cache, nothing was built. Stop the service with `{"action": "stop_server"}`.
+5. Switch: send `{"action": "stop_server"}` to the running service, which closes its port at once and keeps its open sessions until they end, then start the new build on the same port and repeat step 4 on it.
+
+The old directory is left as it was, with its classes, so going back means starting its service again.
+
 ## Data
 
 `BTag_100.root` holds the first 100 events of a BTag NanoAOD sample and is included in the repository so the display works right after cloning. It is the default `ROOTFILE`.
